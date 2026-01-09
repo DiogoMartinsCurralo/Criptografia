@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crypto Benchmark: RC4 vs AES vs Rabbit vs 3DES</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        slate: { 850: '#1e293b', 900: '#0f172a' }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-900 text-gray-200 font-sans min-h-screen flex flex-col items-center p-4">
+
+    <header class="mb-8 text-center mt-4">
+        <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-indigo-600 text-white mb-4 shadow-lg shadow-indigo-500/30">
+            <i class="fa-solid fa-layer-group text-2xl"></i>
+        </div>
+        <h1 class="text-3xl font-bold text-white tracking-tight">Multi-Cipher Benchmark</h1>
+        <p class="text-slate-400 mt-2">RC4 vs AES vs Rabbit vs TripleDES</p>
+    </header>
+
+    <main class="w-full max-w-6xl space-y-8 mb-12">
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-8 shadow-2xl relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-emerald-500 to-teal-400"></div>
+                
+                <h2 class="text-xl font-semibold text-white mb-6 flex items-center gap-2">
+                    <i class="fa-solid fa-microchip text-emerald-400"></i> Benchmark Setup
+                </h2>
+
+                <div class="mb-6 bg-slate-900/50 p-4 rounded-xl border border-slate-700">
+                    <label class="block text-sm text-slate-400 mb-2 text-center">Number of Iterations (Loops)</label>
+                    <div class="flex items-center justify-center gap-4">
+                        <button onclick="updateIterations(-1)" class="w-10 h-10 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold transition-colors shadow-lg active:scale-95">
+                            <i class="fa-solid fa-minus"></i>
+                        </button>
+                        <input id="iteration-input" type="number" value="1" min="1" max="1000" class="w-24 text-center bg-slate-800 border border-slate-600 text-white text-lg font-semibold rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none py-2" onchange="validateIterations(this)">
+                        <button onclick="updateIterations(1)" class="w-10 h-10 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold transition-colors shadow-lg active:scale-95">
+                            <i class="fa-solid fa-plus"></i>
+                        </button>
+                    </div>
+                    <p class="text-xs text-center text-slate-500 mt-2">More iterations = More accurate results</p>
+                </div>
+
+                <div id="encrypt-step-upload" class="transition-all duration-300">
+                    <label for="file-upload-encrypt" class="flex flex-col items-center justify-center w-full h-40 border-2 border-slate-600 border-dashed rounded-xl cursor-pointer bg-slate-800/50 hover:bg-slate-700/50 hover:border-emerald-500 transition-colors group">
+                        <div class="flex flex-col items-center justify-center pt-5 pb-6">
+                            <i class="fa-solid fa-file-waveform text-3xl text-slate-500 group-hover:text-emerald-400 mb-3 transition-colors"></i>
+                            <p class="mb-1 text-sm text-slate-400"><span class="font-semibold text-white">Upload File</span></p>
+                            <p class="text-xs text-slate-500">Starts test with 4 algorithms</p>
+                        </div>
+                        <input id="file-upload-encrypt" type="file" class="hidden" onchange="processFileAndBenchmark(this)" />
+                    </label>
+                </div>
+
+                <div id="encrypt-step-loading" class="hidden flex flex-col items-center justify-center h-48">
+                    <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-500 mb-4"></div>
+                    <p class="text-emerald-400 font-medium animate-pulse">Running Benchmark...</p>
+                    <p class="text-xs text-slate-500 mt-2">Testing RC4, AES, Rabbit, and 3DES</p>
+                </div>
+
+                <div id="encrypt-step-result" class="hidden space-y-6">
+                    <div class="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-3 rounded-lg flex items-center gap-2 text-sm">
+                        <i class="fa-solid fa-check"></i> Tests Completed!
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <button id="btn-dl-key" class="flex items-center justify-center gap-2 w-full text-white bg-slate-700 hover:bg-slate-600 font-medium rounded-lg text-sm px-5 py-3 transition-colors">
+                            <i class="fa-solid fa-key"></i> Key
+                        </button>
+                        <button id="btn-dl-enc" class="flex items-center justify-center gap-2 w-full text-slate-900 bg-emerald-400 hover:bg-emerald-300 font-medium rounded-lg text-sm px-5 py-3 transition-colors shadow-lg">
+                            <i class="fa-solid fa-download"></i> Download RC4
+                        </button>
+                    </div>
+                    
+                    <div class="text-center">
+                        <button onclick="resetUI('encrypt')" class="text-slate-500 text-xs hover:text-white underline">New Test</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-8 shadow-2xl relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-violet-500 to-fuchsia-500"></div>
+
+                <h2 class="text-xl font-semibold text-white mb-6 flex items-center gap-2">
+                    <i class="fa-solid fa-unlock text-violet-400"></i> Decrypt (RC4)
+                </h2>
+
+                <div id="decrypt-container" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-300 mb-2">1. File (.rc4)</label>
+                        <input type="file" id="decrypt-file-input" class="block w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-slate-700 file:text-violet-400 hover:file:bg-slate-600 cursor-pointer border border-slate-600 rounded-lg bg-slate-900/50 focus:outline-none"/>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-300 mb-2">2. Key (.key)</label>
+                        <input type="file" id="decrypt-key-input" class="block w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-slate-700 file:text-fuchsia-400 hover:file:bg-slate-600 cursor-pointer border border-slate-600 rounded-lg bg-slate-900/50 focus:outline-none"/>
+                    </div>
+                    <div id="decrypt-action-area" class="pt-4">
+                        <button onclick="processDecryptStart()" class="w-full text-white bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-700 hover:to-fuchsia-700 focus:ring-4 focus:ring-violet-800 font-medium rounded-lg text-sm px-5 py-3 transition-all shadow-lg">
+                            Decrypt File
+                        </button>
+                    </div>
+                     <div id="decrypt-loading" class="hidden pt-4 text-center">
+                        <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-violet-500"></div>
+                    </div>
+                    <div id="decrypt-result" class="hidden pt-2">
+                        <div class="bg-slate-900/50 rounded-xl p-4 border border-slate-600 text-center">
+                            <p id="decrypted-filename" class="text-white font-medium mb-1">original_file</p>
+                            <a id="btn-dl-original" class="w-full mt-2 flex items-center justify-center gap-2 text-white bg-green-600 hover:bg-green-700 font-medium rounded-lg text-sm px-5 py-2.5 transition-colors cursor-pointer">
+                                <i class="fa-solid fa-download"></i> Download
+                            </a>
+                        </div>
+                        <button onclick="resetUI('decrypt')" class="w-full text-center text-slate-500 text-xs hover:text-white mt-4 underline">Decrypt Another</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="metrics-card" class="hidden bg-slate-800 border border-slate-700 rounded-2xl p-8 shadow-2xl relative overflow-hidden animate-fade-in-up">
+            <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500"></div>
+            
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-semibold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-chart-line text-blue-400"></i> Performance Comparison
+                </h2>
+                <div class="flex gap-2">
+                    <span id="iter-badge" class="bg-purple-900/50 text-purple-300 border border-purple-700/50 text-xs font-mono px-3 py-1 rounded-full">Iterations: 1</span>
+                    <span id="file-size-badge" class="bg-slate-700 text-slate-300 text-xs font-mono px-3 py-1 rounded-full">Size: 0 MB</span>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto mb-8">
+                <table class="w-full text-sm text-left text-slate-300">
+                    <thead class="text-xs text-slate-400 uppercase bg-slate-900/50 border-b border-slate-700">
+                        <tr>
+                            <th scope="col" class="px-4 py-3">Metric</th>
+                            <th scope="col" class="px-4 py-3 text-emerald-400"><i class="fa-solid fa-code"></i> RC4 (Manual)</th>
+                            <th scope="col" class="px-4 py-3 text-blue-400"><i class="fa-solid fa-shield"></i> AES (Lib)</th>
+                            <th scope="col" class="px-4 py-3 text-amber-400"><i class="fa-solid fa-bolt"></i> Rabbit (Lib)</th>
+                            <th scope="col" class="px-4 py-3 text-rose-400"><i class="fa-solid fa-layer-group"></i> 3DES (Lib)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="bg-slate-800 border-b border-slate-700">
+                            <th scope="row" class="px-4 py-4 font-medium text-white whitespace-nowrap">Time (ms)</th>
+                            <td class="px-4 py-4" id="rc4-time">--</td>
+                            <td class="px-4 py-4" id="aes-time">--</td>
+                            <td class="px-4 py-4 font-bold text-amber-100" id="rab-time">--</td>
+                            <td class="px-4 py-4" id="3des-time">--</td>
+                        </tr>
+                        <tr class="bg-slate-800 border-b border-slate-700">
+                            <th scope="row" class="px-4 py-4 font-medium text-white whitespace-nowrap">Throughput (MB/s)</th>
+                            <td class="px-4 py-4" id="rc4-throughput">--</td>
+                            <td class="px-4 py-4" id="aes-throughput">--</td>
+                            <td class="px-4 py-4 font-bold text-amber-100" id="rab-throughput">--</td>
+                            <td class="px-4 py-4" id="3des-throughput">--</td>
+                        </tr>
+                        <tr class="bg-slate-800">
+                            <th scope="row" class="px-4 py-4 font-medium text-white whitespace-nowrap">Memory Δ (MB)</th>
+                            <td class="px-4 py-4 text-xs" id="rc4-mem">--</td>
+                            <td class="px-4 py-4 text-xs" id="aes-mem">--</td>
+                            <td class="px-4 py-4 text-xs" id="rab-mem">--</td>
+                            <td class="px-4 py-4 text-xs" id="3des-mem">--</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-slate-900/50 p-5 rounded-lg border border-slate-700">
+                    <h4 class="text-xs text-slate-400 uppercase mb-4">Execution Time (Relative)</h4>
+                    
+                    <div class="mb-3">
+                        <div class="flex justify-between text-xs text-emerald-400 mb-1"><span>RC4</span><span id="bar-rc4-val">0ms</span></div>
+                        <div class="w-full bg-slate-700 rounded-full h-2"><div id="bar-rc4" class="bg-emerald-500 h-2 rounded-full" style="width: 0%"></div></div>
+                    </div>
+                    <div class="mb-3">
+                        <div class="flex justify-between text-xs text-blue-400 mb-1"><span>AES</span><span id="bar-aes-val">0ms</span></div>
+                        <div class="w-full bg-slate-700 rounded-full h-2"><div id="bar-aes" class="bg-blue-500 h-2 rounded-full" style="width: 0%"></div></div>
+                    </div>
+                    <div class="mb-3">
+                        <div class="flex justify-between text-xs text-amber-400 mb-1"><span>Rabbit</span><span id="bar-rab-val">0ms</span></div>
+                        <div class="w-full bg-slate-700 rounded-full h-2"><div id="bar-rab" class="bg-amber-500 h-2 rounded-full" style="width: 0%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs text-rose-400 mb-1"><span>TripleDES</span><span id="bar-3des-val">0ms</span></div>
+                        <div class="w-full bg-slate-700 rounded-full h-2"><div id="bar-3des" class="bg-rose-500 h-2 rounded-full" style="width: 0%"></div></div>
+                    </div>
+                </div>
+                
+                <div class="bg-slate-900/50 p-5 rounded-lg border border-slate-700 flex flex-col justify-center">
+                    <p class="text-sm text-slate-300 italic mb-2">
+                        <i class="fa-solid fa-circle-info text-blue-500 mr-2"></i> Quick Analysis:
+                    </p>
+                    <ul class="text-xs text-slate-400 space-y-2 list-disc pl-5">
+                        <li><b>RC4 (Manual):</b> Stream cipher. Fast, but running in pure JS (manual loop).</li>
+                        <li><b>Rabbit:</b> Stream cipher. Generally the fastest in this list (lib optimized).</li>
+                        <li><b>AES:</b> Block cipher. Industry standard, good security/performance balance.</li>
+                        <li><b>TripleDES:</b> Block cipher. Old and heavy (applies DES 3x), tends to be the slowest.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        function updateIterations(change) {
+            const input = document.getElementById('iteration-input');
+            let val = parseInt(input.value) + change;
+            if (val < 1) val = 1;
+            if (val > 1000) val = 1000; 
+            input.value = val;
+        }
+
+        function validateIterations(input) {
+            if (input.value < 1) input.value = 1;
+        }
+
+        // ==========================================
+        //  ALGORITHMS
+        // ==========================================
+        
+        // 1. RC4 MANUAL
+        function rc4EncryptDecrypt(keyBytes, dataBytes) {
+            // Scope isolation
+            let S = [];
+            let keyLen = keyBytes.length;
+            for (let i = 0; i < 256; i++) S[i] = i;
+            let j = 0;
+            for (let i = 0; i < 256; i++) {
+                j = (j + S[i] + keyBytes[i % keyLen]) % 256;
+                [S[i], S[j]] = [S[j], S[i]];
+            }
+            let output = new Uint8Array(dataBytes.length);
+            let i = 0; j = 0;
+            for (let k = 0; k < dataBytes.length; k++) {
+                i = (i + 1) % 256;
+                j = (j + S[i]) % 256;
+                [S[i], S[j]] = [S[j], S[i]];
+                let K = S[(S[i] + S[j]) % 256];
+                output[k] = dataBytes[k] ^ K;
+            }
+            return output;
+        }
+
+        // 2. CRYPTO-JS WRAPPERS
+        function libEncrypt(algo, keyString, wordArrayData) {
+            // CryptoJS.[Algo].encrypt
+            return CryptoJS[algo].encrypt(wordArrayData, keyString).toString();
+        }
+
+        // ==========================================
+        //  CORE LOGIC & BENCHMARK
+        // ==========================================
+
+        function generateKey(length) {
+            const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+            let result = '';
+            for ( let i = 0; i < length; i++ ) result += chars.charAt(Math.floor(Math.random() * chars.length));
+            return result;
+        }
+
+        function downloadBlob(data, filename, type = "application/octet-stream") {
+            const blob = new Blob([data], { type: type });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = filename;
+            document.body.appendChild(a); a.click();
+            document.body.removeChild(a); URL.revokeObjectURL(url);
+        }
+
+        function getMemoryUsage() {
+            return (window.performance && window.performance.memory) ? window.performance.memory.usedJSHeapSize : 0;
+        }
+
+        function processFileAndBenchmark(input) {
+            if (!input.files[0]) return;
+            const file = input.files[0];
+            const fileSizeMB = file.size / (1024 * 1024);
+            const iterations = parseInt(document.getElementById('iteration-input').value) || 1;
+
+            document.getElementById('encrypt-step-upload').classList.add('hidden');
+            document.getElementById('encrypt-step-loading').classList.remove('hidden');
+            document.getElementById('metrics-card').classList.add('hidden');
+
+            const reader = new FileReader();
+            reader.readAsArrayBuffer(file);
+            
+            reader.onload = (e) => {
+                setTimeout(() => {
+                    const rawBuffer = e.target.result;
+                    const keyString = generateKey(16);
+                    
+                    // Input Preparation
+                    const rc4Key = new TextEncoder().encode(keyString);
+                    const rc4InputBase = new Uint8Array(rawBuffer); // For Manual RC4
+                    const libInputBase = CryptoJS.lib.WordArray.create(rawBuffer); // For Libs (AES, Rabbit, 3DES)
+
+                    let rc4Output = null; // Save RC4 output for download
+
+                    // Benchmark Helper Function
+                    const runBenchmark = (name, fn) => {
+                        const startMem = getMemoryUsage();
+                        const t0 = performance.now();
+                        for(let i=0; i<iterations; i++) fn();
+                        const t1 = performance.now();
+                        const endMem = getMemoryUsage();
+                        return {
+                            time: (t1 - t0) / iterations,
+                            mem: (endMem - startMem) / (1024 * 1024)
+                        };
+                    };
+
+                    // 1. RC4 (Manual)
+                    const resRC4 = runBenchmark('RC4', () => {
+                        rc4Output = rc4EncryptDecrypt(rc4Key, rc4InputBase);
+                    });
+
+                    // 2. AES (Lib)
+                    const resAES = runBenchmark('AES', () => {
+                        libEncrypt('AES', keyString, libInputBase);
+                    });
+
+                    // 3. Rabbit (Lib - Fast Stream Cipher)
+                    const resRAB = runBenchmark('Rabbit', () => {
+                        libEncrypt('Rabbit', keyString, libInputBase);
+                    });
+
+                    // 4. TripleDES (Lib - Slow Block Cipher)
+                    const res3DES = runBenchmark('TripleDES', () => {
+                        libEncrypt('TripleDES', keyString, libInputBase);
+                    });
+
+                    // Calculate Throughput (MB/s)
+                    const calcTP = (timeMs) => (fileSizeMB * iterations) / (timeMs * iterations / 1000);
+                    
+                    const metrics = {
+                        sizeMB: fileSizeMB,
+                        iterations: iterations,
+                        rc4:  { ...resRC4, tp: calcTP(resRC4.time) },
+                        aes:  { ...resAES, tp: calcTP(resAES.time) },
+                        rab:  { ...resRAB, tp: calcTP(resRAB.time) },
+                        t3des:{ ...res3DES,tp: calcTP(res3DES.time) }
+                    };
+
+                    updateMetricsUI(metrics);
+                    finishEncryptUI(file.name, keyString, rc4Output);
+
+                }, 200);
+            };
+        }
+
+        function updateMetricsUI(m) {
+            document.getElementById('metrics-card').classList.remove('hidden');
+            document.getElementById('file-size-badge').textContent = `Size: ${m.sizeMB.toFixed(2)} MB`;
+            document.getElementById('iter-badge').textContent = `Loops: ${m.iterations}`;
+
+            // Helper to fill row
+            const fill = (id, val, suffix) => document.getElementById(id).textContent = val.toFixed(2) + suffix;
+            const fillMem = (id, val) => document.getElementById(id).textContent = (val !== 0 ? val.toFixed(2) : 'N/A');
+
+            // Times
+            fill('rc4-time', m.rc4.time, ' ms');
+            fill('aes-time', m.aes.time, ' ms');
+            fill('rab-time', m.rab.time, ' ms');
+            fill('3des-time', m.t3des.time, ' ms');
+
+            // Throughput
+            fill('rc4-throughput', m.rc4.tp, '');
+            fill('aes-throughput', m.aes.tp, '');
+            fill('rab-throughput', m.rab.tp, '');
+            fill('3des-throughput', m.t3des.tp, '');
+
+            // Memory
+            fillMem('rc4-mem', m.rc4.mem);
+            fillMem('aes-mem', m.aes.mem);
+            fillMem('rab-mem', m.rab.mem);
+            fillMem('3des-mem', m.t3des.mem);
+
+            // Bar Charts (Normalize by slowest)
+            const maxTime = Math.max(m.rc4.time, m.aes.time, m.rab.time, m.t3des.time);
+            
+            const setBar = (id, time) => {
+                const pct = (time / maxTime) * 100;
+                document.getElementById(id).style.width = `${pct}%`;
+                document.getElementById(id + '-val').textContent = time.toFixed(0) + 'ms';
+            };
+
+            setBar('bar-rc4', m.rc4.time);
+            setBar('bar-aes', m.aes.time);
+            setBar('bar-rab', m.rab.time);
+            setBar('bar-3des', m.t3des.time);
+        }
+
+        function finishEncryptUI(filename, keyString, encryptedBytes) {
+            document.getElementById('encrypt-step-loading').classList.add('hidden');
+            document.getElementById('encrypt-step-result').classList.remove('hidden');
+
+            const btnKey = document.getElementById('btn-dl-key');
+            const btnFile = document.getElementById('btn-dl-enc');
+            
+            const newBtnKey = btnKey.cloneNode(true);
+            const newBtnFile = btnFile.cloneNode(true);
+            btnKey.parentNode.replaceChild(newBtnKey, btnKey);
+            btnFile.parentNode.replaceChild(newBtnFile, btnFile);
+
+            newBtnKey.addEventListener('click', () => downloadBlob(keyString, filename + ".key", "text/plain"));
+            newBtnFile.addEventListener('click', () => downloadBlob(encryptedBytes, filename + ".rc4"));
+        }
+
+        // DECRYPT FLOW (RC4 Legacy)
+        function processDecryptStart() {
+            const fileInput = document.getElementById('decrypt-file-input');
+            const keyInput = document.getElementById('decrypt-key-input');
+
+            if (!fileInput.files.length || !keyInput.files.length) {
+                alert("Please select .rc4 and .key files");
+                return;
+            }
+
+            document.getElementById('decrypt-action-area').classList.add('hidden');
+            document.getElementById('decrypt-loading').classList.remove('hidden');
+
+            const fileFile = fileInput.files[0];
+            const keyFile = keyInput.files[0];
+            const originalName = fileFile.name.replace(/\.rc4$/, '');
+
+            Promise.all([ fileFile.arrayBuffer(), keyFile.text() ]).then(([fileBuffer, keyString]) => {
+                setTimeout(() => {
+                    const fileBytes = new Uint8Array(fileBuffer);
+                    const keyBytes = new TextEncoder().encode(keyString);
+                    const decryptedBytes = rc4EncryptDecrypt(keyBytes, fileBytes);
+
+                    document.getElementById('decrypt-loading').classList.add('hidden');
+                    document.getElementById('decrypt-result').classList.remove('hidden');
+                    document.getElementById('decrypted-filename').textContent = originalName;
+
+                    const dlBtn = document.getElementById('btn-dl-original');
+                    const blob = new Blob([decryptedBytes]);
+                    const url = URL.createObjectURL(blob);
+                    dlBtn.href = url;
+                    dlBtn.download = originalName;
+                }, 500);
+            });
+        }
+
+        function resetUI(mode) {
+            if(mode === 'encrypt') {
+                document.getElementById('encrypt-step-upload').classList.remove('hidden');
+                document.getElementById('encrypt-step-result').classList.add('hidden');
+                document.getElementById('metrics-card').classList.add('hidden');
+                document.getElementById('file-upload-encrypt').value = '';
+            } else {
+                document.getElementById('decrypt-action-area').classList.remove('hidden');
+                document.getElementById('decrypt-result').classList.add('hidden');
+                document.getElementById('decrypt-file-input').value = '';
+                document.getElementById('decrypt-key-input').value = '';
+            }
+        }
+    </script>
+</body>
+</html>
